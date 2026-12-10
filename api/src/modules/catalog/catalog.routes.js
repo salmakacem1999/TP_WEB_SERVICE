@@ -1,4 +1,4 @@
-import { validate } from '../../validate.js'
+import { validate, validateQuery } from '../../validate.js'
 import { authenticate, requireRole } from '../auth/authenticate.js'
 import {
   createEventSchema,
@@ -18,11 +18,11 @@ import {
 const organizerOnly = [authenticate, requireRole('organizer')]
 
 export function catalogRoutes(router) {
-  router.get('/events', validate(listEventsQuerySchema, 'query'), listPublishedEvents)
+  router.get('/events', validateQuery(listEventsQuerySchema), listPublishedEvents)
   router.get('/events/:id', getPublishedEvent)
   router.post('/events', ...organizerOnly, validate(createEventSchema), createEvent)
   router.patch('/events/:id', ...organizerOnly, validate(updateEventSchema), updateEvent)
 
-  router.get('/users/me/events', ...organizerOnly, validate(myEventsQuerySchema, 'query'), listMyEvents)
+  router.get('/users/me/events', ...organizerOnly, validateQuery(myEventsQuerySchema), listMyEvents)
   router.get('/users/me/events/:id', ...organizerOnly, getMyEvent)
 }

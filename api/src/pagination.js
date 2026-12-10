@@ -1,5 +1,4 @@
 import Joi from 'joi'
-import { HttpError } from './errors.js'
 
 export const MAX_LIMIT = 20
 
@@ -18,25 +17,5 @@ export async function paginate(query, countQuery, { page, limit }, toView) {
   return {
     data: documents.map(toView),
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
-  }
-}
-
-function check(schema, data) {
-  const { value, error } = schema.validate(data, { abortEarly: false })
-  if (error) throw new HttpError(400, error.details.map((detail) => detail.message).join(' ; '))
-  return value
-}
-
-export function validate(schema) {
-  return async (ctx, next) => {
-    ctx.request.body = check(schema, ctx.request.body ?? {})
-    await next()
-  }
-}
-
-export function validateQuery(schema) {
-  return async (ctx, next) => {
-    ctx.state.query = check(schema, ctx.query)
-    await next()
   }
 }

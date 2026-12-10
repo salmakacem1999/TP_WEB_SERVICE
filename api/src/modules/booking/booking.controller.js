@@ -1,5 +1,6 @@
 import { HttpError } from '../../errors.js'
 import { config } from '../../config.js'
+import { paginate } from '../../pagination.js'
 import { Event } from '../catalog/event.model.js'
 import { Booking, toBookingView } from './booking.model.js'
 
@@ -60,19 +61,12 @@ export async function listBookings(ctx) {
   const { page, limit, status, eventId } = ctx.state.query
   const filter = { buyerId: ctx.state.user.id, ...(status && { status }), ...(eventId && { eventId }) }
 
-  const [total, bookings] = await Promise.all([
+  ctx.body = await paginate(
+    Booking.find(filter).sort({ createdAt: -1, _id: -1 }).populate('eventId'),
     Booking.countDocuments(filter),
-    Booking.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip(skip({ page, limit }))
-      .limit(limit)
-      .populate('eventId'),
-  ])
-
-  ctx.body = {
-    data: bookings.map((booking) => toBookingView(booking, booking.eventId)),
-    meta: buildMeta({ page, limit }, total),
-  }
+    { page, limit },
+    (booking) => toBookingView(booking, booking.eventId),
+  )
 }
 
 export async function getBooking(ctx) {
