@@ -18,13 +18,38 @@ export function signRefreshToken(user) {
   })
 }
 
+export const REFRESH_COOKIE_NAME = 'refreshToken'
+
+const REFRESH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+  path: '/api/v1/access-tokens',
+}
+
 export function setRefreshCookie(ctx, token) {
+  // Koa refuse un cookie Secure sur une connexion HTTP : on l'autorise (localhost en dev)
   ctx.cookies.secure = true
-  ctx.cookies.set('refreshToken', token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'strict',
-    path: '/api/v1/access-tokens',
+  ctx.cookies.set(REFRESH_COOKIE_NAME, token, {
+    ...REFRESH_COOKIE_OPTIONS,
     maxAge: REFRESH_TTL_SECONDS * 1000,
   })
+}
+
+export function clearRefreshCookie(ctx) {
+  ctx.cookies.secure = true
+  // Valeur nulle : Set-Cookie vide avec une date d'expiration passée, sur le même chemin
+  ctx.cookies.set(REFRESH_COOKIE_NAME, null, REFRESH_COOKIE_OPTIONS)
+}
+
+// Vérifie la signature, l'algorithme, l'expiration et le type du jeton de rafraîchissement.
+// Renvoie le payload, ou null si le jeton est absent ou invalide.
+export function verifyRefreshToken(token) {
+  if (!token) return null
+  try {
+    const payload = jwt.verify(token, config.jwtRefreshSecret, { algorithms: ['HS256'] })
+    return payload.type === 'refresh' && payload.sub ? payload : null
+  } catch {
+    return null
+  }
 }
