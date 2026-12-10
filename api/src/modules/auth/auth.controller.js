@@ -65,6 +65,14 @@ export async function refreshAccessToken(ctx) {
   ctx.body = { accessToken: signAccessToken(user) }
 }
 
+export async function me(ctx) {
+  const user = await User.findById(ctx.state.user.id)
+  if (!user) {
+    throw new HttpError(401, 'Jeton absent, invalide ou expiré', { 'WWW-Authenticate': 'Bearer' })
+  }
+  ctx.body = user.toJSON()
+}
+
 export async function logout(ctx) {
   clearRefreshCookie(ctx)
   ctx.status = 204
