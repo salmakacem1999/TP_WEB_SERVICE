@@ -1,5 +1,13 @@
-// Appelée toutes les 30 secondes par src/scheduler.js.
+import { Event } from '../catalog/event.model.js'
+import { Booking } from './booking.model.js'
+
 export async function expirePendingBookings() {
-  // À écrire : expirer les réservations en attente dont le délai est dépassé
-  // et rendre leurs places (fiche 8).
+  for (;;) {
+    const booking = await Booking.findOneAndUpdate(
+      { status: 'pending', expiresAt: { $lte: new Date() } },
+      { status: 'expired' },
+    )
+    if (!booking) return
+    await Event.updateOne({ _id: booking.eventId }, { $inc: { availableSeats: booking.quantity } })
+  }
 }
