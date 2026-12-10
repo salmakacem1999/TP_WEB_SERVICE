@@ -2,6 +2,7 @@ import argon2 from 'argon2'
 import { HttpError } from '../../errors.js'
 import { User } from './user.model.js'
 import { signAccessToken, signRefreshToken, setRefreshCookie } from './tokens.js'
+import { registerLoginAttempt, clearLoginAttempts } from './login-rate-limit.js'
 
 const DUMMY_HASH = await argon2.hash('mot-de-passe-factice')
 
@@ -25,6 +26,9 @@ export async function register(ctx) {
 export async function login(ctx) {
   const { email, password } = ctx.request.body
 
+  const attemptKey = `${ctx.ip}|${email}`
+  registerLoginAttempt(attemptKey)
+
   const user = await User.findOne({ email }).select('+passwordHash')
   const passwordIsValid = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password)
 
@@ -32,6 +36,7 @@ export async function login(ctx) {
     throw new HttpError(401, 'Identifiants incorrects', { 'WWW-Authenticate': 'Bearer' })
   }
 
+  clearLoginAttempts(attemptKey)
   setRefreshCookie(ctx, signRefreshToken(user))
   ctx.status = 201
   ctx.body = { accessToken: signAccessToken(user) }
