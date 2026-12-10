@@ -1,7 +1,15 @@
 import argon2 from 'argon2'
+import mongoose from 'mongoose'
 import { HttpError } from '../../errors.js'
 import { User } from './user.model.js'
-import { signAccessToken, signRefreshToken, setRefreshCookie } from './tokens.js'
+import {
+  signAccessToken,
+  signRefreshToken,
+  setRefreshCookie,
+  clearRefreshCookie,
+  verifyRefreshToken,
+  REFRESH_COOKIE_NAME,
+} from './tokens.js'
 import { registerLoginAttempt, clearLoginAttempts } from './login-rate-limit.js'
 
 const DUMMY_HASH = await argon2.hash('mot-de-passe-factice')
@@ -40,4 +48,24 @@ export async function login(ctx) {
   setRefreshCookie(ctx, signRefreshToken(user))
   ctx.status = 201
   ctx.body = { accessToken: signAccessToken(user) }
+}
+
+export async function refreshAccessToken(ctx) {
+  const payload = verifyRefreshToken(ctx.cookies.get(REFRESH_COOKIE_NAME))
+  // isValid évite une CastError (500) si le sub n'est pas un ObjectId
+  const user = payload && mongoose.isValidObjectId(payload.sub) ? await User.findById(payload.sub) : null
+
+  if (!user) {
+    throw new HttpError(401, 'Jeton de rafraîchissement absent, invalide ou expiré', {
+      'WWW-Authenticate': 'Bearer',
+    })
+  }
+
+  ctx.status = 201
+  ctx.body = { accessToken: signAccessToken(user) }
+}
+
+export async function logout(ctx) {
+  clearRefreshCookie(ctx)
+  ctx.status = 204
 }
