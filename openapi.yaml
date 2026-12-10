@@ -2,6 +2,13 @@ openapi: 3.0.3
 info:
   title: Eventoticket API
   version: 1.0.0
+  description: |
+    Règles communes à toutes les routes :
+    - Les erreurs sont au format Problem Details (application/problem+json).
+    - Seuls les champs et paramètres de requête prévus sont acceptés : tout autre champ ou paramètre répond 400.
+    - Un corps JSON de plus de 10 ko répond 413.
+    - Une méthode non prévue sur un chemin existant répond 405, avec l'en-tête Allow (réponse MethodNotAllowed).
+    - Un identifiant mal formé, une ressource inexistante ou appartenant à un autre répondent 404.
 servers:
   - url: http://localhost:3000/api/v1
 
@@ -36,6 +43,7 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /users/me:
     get:
@@ -72,6 +80,7 @@ paths:
               schema: { $ref: '#/components/schemas/AccessToken' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
     delete:
       summary: Déconnexion
@@ -102,11 +111,14 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
-        - { name: city, in: query, schema: { type: string } }
+        - name: city
+          in: query
+          description: Ville de l'adresse, sans tenir compte des majuscules
+          schema: { type: string, maxLength: 100 }
         - { name: category, in: query, schema: { $ref: '#/components/schemas/Category' } }
       responses:
         '200':
-          description: Liste paginée
+          description: Liste paginée, par date de début croissante
           content:
             application/json:
               schema:
@@ -120,6 +132,9 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
     post:
       summary: Créer un brouillon
+      description: |
+        Réservé aux organisateurs. Le serveur fixe le statut (draft), les places disponibles
+        (égales à la capacité) et le nom de l'organisation.
       requestBody:
         required: true
         content:
@@ -136,12 +151,14 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /events/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
     get:
       summary: Détail d'un événement publié
+      description: Un brouillon répond 404.
       security: []
       responses:
         '200':
@@ -152,6 +169,15 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       summary: Modifier ou publier
+      description: |
+        Réservé au propriétaire (l'événement d'un autre organisateur répond 404).
+        - Modifier : envoyer les seuls champs modifiés (au moins un).
+        - Publier : envoyer { "status": "published" } seul ; status avec un autre champ répond 400.
+        - Un brouillon peut tout modifier ; la date de début doit rester future et la fin suivre le début (400).
+        - Une fois publié, venue, address, startsAt et endsAt ne se modifient plus (409) ;
+          title, description, category, priceInCents et capacity restent modifiables.
+        - La capacité ne peut pas descendre sous le nombre de places déjà réservées (409) ;
+          les places disponibles sont recalculées par le serveur.
       requestBody:
         required: true
         content:
@@ -167,7 +193,14 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: |
+            État incompatible : événement déjà publié, champ figé après publication,
+            capacité inférieure aux places réservées, ou publication d'un événement passé
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /events/{id}/image:
     parameters:
@@ -198,6 +231,7 @@ paths:
   /users/me/events:
     get:
       summary: Mes événements
+      description: Brouillons compris, par date de début croissante. Réservé aux organisateurs.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -259,6 +293,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /users/me/bookings:
     get:
@@ -326,6 +361,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /users/me/tickets:
     get:
@@ -427,8 +463,17 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    MethodNotAllowed:
+      description: Méthode non prévue sur ce chemin
+      headers:
+        Allow:
+          description: Méthodes acceptées sur ce chemin
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     PayloadTooLarge:
-      description: Fichier trop gros
+      description: Corps JSON de plus de 10 ko, ou fichier trop gros
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -507,6 +552,7 @@ components:
 
     EventCreate:
       type: object
+      description: startsAt doit être dans le futur et endsAt après startsAt (sinon 400).
       required: [title, description, category, venue, address, startsAt, endsAt, priceInCents, capacity]
       properties:
         title: { type: string, minLength: 3, maxLength: 120 }
@@ -521,7 +567,10 @@ components:
 
     EventUpdate:
       type: object
-      description: Les champs modifiés, ou { "status" "published" }
+      description: |
+        Les champs modifiés (au moins un), ou { "status": "published" } seul.
+        Voir PATCH /events/{id} pour les champs figés après publication.
+      minProperties: 1
       properties:
         title: { type: string, minLength: 3, maxLength: 120 }
         description: { type: string, minLength: 1, maxLength: 2000 }
