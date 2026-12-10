@@ -1,0 +1,630 @@
+openapi: 3.0.3
+info:
+  title: Eventoticket API
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000/api/v1
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: État du serveur et de la base
+      security: []
+      responses:
+        '200':
+          description: OK
+
+  /users:
+    post:
+      summary: Inscription
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserCreate' }
+      responses:
+        '201':
+          description: Utilisateur créé
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/me:
+    get:
+      summary: Mon profil
+      responses:
+        '200':
+          description: Profil
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /tokens:
+    post:
+      summary: Connexion
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '201':
+          description: Jeton d'accès ; jeton de rafraîchissement en cookie
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SetCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessToken' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      summary: Déconnexion
+      security: []
+      responses:
+        '204':
+          description: Cookie effacé
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SetCookie' }
+
+  /access-tokens:
+    post:
+      summary: Nouveau jeton d'accès
+      security:
+        - refreshCookie: []
+      responses:
+        '201':
+          description: Nouveau jeton d'accès
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /events:
+    get:
+      summary: Événements publiés et à venir
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: city, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/Category' } }
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/EventPublic' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      summary: Créer un brouillon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventCreate' }
+      responses:
+        '201':
+          description: Brouillon créé
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventOrganizer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Détail d'un événement publié
+      security: []
+      responses:
+        '200':
+          description: Événement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPublic' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      summary: Modifier ou publier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventUpdate' }
+      responses:
+        '200':
+          description: Événement modifié
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventOrganizer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /events/{id}/image:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      summary: Image de l'événement (bonus)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary }
+      responses:
+        '200':
+          description: Événement avec son image
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventOrganizer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /users/me/events:
+    get:
+      summary: Mes événements
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/EventOrganizer' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /users/me/events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Détail d'un de mes événements, brouillon compris
+      responses:
+        '200':
+          description: Événement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventOrganizer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /events/{id}/bookings:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Réserver
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer, minimum: 1, maximum: 10 }
+      responses:
+        '201':
+          description: Réservation créée
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/me/bookings:
+    get:
+      summary: Mes réservations
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BookingStatus' } }
+        - { name: eventId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Booking' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: État d'une réservation
+      responses:
+        '200':
+          description: Réservation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Abandonner une réservation en attente
+      responses:
+        '204':
+          description: Réservation abandonnée, places rendues
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/payments:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Payer (paiement simulé)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentCreate' }
+      responses:
+        '201':
+          description: Paiement accepté (succeeded) ou refusé (refused)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/me/tickets:
+    get:
+      summary: Mes billets
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: period, in: query, schema: { type: string, enum: [upcoming, past] } }
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Ticket' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /users/me/tickets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Un billet
+      responses:
+        '200':
+          description: Billet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+
+  parameters:
+    Id:
+      { name: id, in: path, required: true, schema: { type: string } }
+    Page:
+      { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Limit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 20 } }
+
+  headers:
+    Location:
+      schema: { type: string }
+    SetCookie:
+      description: Cookie refreshToken (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/access-tokens)
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Données invalides
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Identifiants incorrects, ou jeton absent, invalide ou expiré
+      headers:
+        WWW-Authenticate:
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Rôle insuffisant
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Ressource inexistante ou appartenant à un autre
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Conflit (plus de places, état incompatible, e-mail déjà utilisé)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Trop de requêtes
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PayloadTooLarge:
+      description: Fichier trop gros
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedMediaType:
+      description: Format refusé
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+
+    Meta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    Address:
+      type: object
+      required: [street, postalCode, city]
+      properties:
+        street: { type: string, minLength: 1, maxLength: 200 }
+        postalCode: { type: string, pattern: '^\d{5}$' }
+        city: { type: string, minLength: 1, maxLength: 100 }
+
+    Category:
+      type: string
+      enum: [concert, party, festival, show, conference]
+
+    BookingStatus:
+      type: string
+      enum: [pending, paid, released, expired]
+
+    UserCreate:
+      type: object
+      required: [firstName, lastName, email, password, role]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 50 }
+        lastName: { type: string, minLength: 1, maxLength: 50 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 12, maxLength: 128 }
+        role: { type: string, enum: [user, organizer] }
+        organizationName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Obligatoire pour un organisateur, refusé pour un acheteur
+
+    User:
+      type: object
+      required: [id, firstName, lastName, email, role]
+      properties:
+        id: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [user, organizer] }
+        organizationName: { type: string, description: Organisateur uniquement }
+
+    AccessToken:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken: { type: string }
+
+    EventCreate:
+      type: object
+      required: [title, description, category, venue, address, startsAt, endsAt, priceInCents, capacity]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        category: { $ref: '#/components/schemas/Category' }
+        venue: { type: string, minLength: 1, maxLength: 120 }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceInCents: { type: integer, minimum: 100, maximum: 100000 }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+
+    EventUpdate:
+      type: object
+      description: Les champs modifiés, ou { "status" "published" }
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        category: { $ref: '#/components/schemas/Category' }
+        venue: { type: string, minLength: 1, maxLength: 120 }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceInCents: { type: integer, minimum: 100, maximum: 100000 }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        status: { type: string, enum: [published] }
+
+    EventPublic:
+      type: object
+      required: [id, title, organizationName, description, category, venue, address, startsAt, endsAt, priceInCents, availableSeats, imageUrl]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        organizationName: { type: string }
+        description: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        venue: { type: string }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceInCents: { type: integer }
+        availableSeats: { type: integer }
+        imageUrl: { type: string, nullable: true }
+
+    EventOrganizer:
+      allOf:
+        - $ref: '#/components/schemas/EventPublic'
+        - type: object
+          required: [status, capacity]
+          properties:
+            status: { type: string, enum: [draft, published] }
+            capacity: { type: integer }
+
+    EventSummary:
+      type: object
+      required: [id, title, venue, address, startsAt, endsAt]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        venue: { type: string }
+        address: { $ref: '#/components/schemas/Address' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+
+    Booking:
+      type: object
+      required: [id, event, quantity, unitPriceInCents, totalInCents, status, billingAddress, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        event: { $ref: '#/components/schemas/EventSummary' }
+        quantity: { type: integer }
+        unitPriceInCents: { type: integer }
+        totalInCents: { type: integer }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        billingAddress:
+          type: object
+          nullable: true
+          description: null tant que la réservation n'est pas payée
+          allOf:
+            - $ref: '#/components/schemas/Address'
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+
+    PaymentCreate:
+      type: object
+      required: [billingAddress, card]
+      properties:
+        billingAddress: { $ref: '#/components/schemas/Address' }
+        card:
+          type: object
+          required: [holderName, number, expiryMonth, expiryYear, cvc]
+          properties:
+            holderName: { type: string, minLength: 1, maxLength: 100 }
+            number: { type: string, enum: ['4242424242424242', '4000000000000002'] }
+            expiryMonth: { type: integer, minimum: 1, maximum: 12 }
+            expiryYear: { type: integer }
+            cvc: { type: string, pattern: '^\d{3}$' }
+
+    Payment:
+      type: object
+      required: [bookingId, status, amountInCents, createdAt]
+      properties:
+        bookingId: { type: string }
+        status: { type: string, enum: [succeeded, refused] }
+        amountInCents: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    Ticket:
+      type: object
+      required: [id, code, bookingId, holder, event]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        bookingId: { type: string }
+        holder:
+          type: object
+          required: [firstName, lastName]
+          properties:
+            firstName: { type: string }
+            lastName: { type: string }
+        event: { $ref: '#/components/schemas/EventSummary' }
