@@ -11,3 +11,8 @@ export const listBookingsQuery = Joi.object({
   status: Joi.string().valid(...BOOKING_STATUSES),
   eventId: Joi.string().hex().length(24),
 })
+
+export const listTicketsQuery = Joi.object({
+  ...paginationFields,
+  period: Joi.string().valid('upcoming', 'past'),
+})
