@@ -24,7 +24,7 @@ cp .env.example .env
 
 Dans `.env`, renseignez :
 
-- `MONGO_URI` : l'adresse de votre base ;
+- `MONGO_URI` : mongodb://127.0.0.1:27017/eventoticket ;
 - `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` : deux secrets **différents**, générés avec
   `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` ;
 - `SEED_PASSWORD` : le mot de passe des comptes de démonstration (12 caractères minimum).
